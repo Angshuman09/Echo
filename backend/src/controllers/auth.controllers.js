@@ -1,8 +1,9 @@
+import bcrypt from "bcryptjs";
 import { User } from "../models/User.model.js";
 import jwt from 'jsonwebtoken';
+
 export const signup = async (req, res)=>{
     const {fullName, email, password} = req.body;
-
     try {
         if(!fullName || !email || !password){
             return res.status(400).json({message:`data field is requried`});
@@ -50,9 +51,40 @@ export const signup = async (req, res)=>{
 }
 
 export const login = async (req, res)=>{
-    res.json("login");
+    try {
+        const {email, password} = req.body;
+        if(!email || !password) return res.status(401).json({error: "Email or password requried"});
+
+        const user = await User.findOne({email}).select("-password");
+
+        if(!user) return res.status(404).json({error: "User not found"});
+
+        const isPasswordCorrect = await user.matchPassword(password);
+
+        if(!isPasswordCorrect) return res.status(401).json({error: "Invalid password"});
+
+        const token = jwt.sign({userId:user._id},process.env.JWT_SECRET_KEY,{
+            expiresIn:'7d'
+        })
+    
+        res.cookie('token',token,{
+            httpOnly:true,
+            sameSite: "strict",
+            maxAge: 7*24*60*60*1000,
+            secure: process.env.NODE_ENV === "production"
+        })
+
+        user = await user.findOne()
+
+        res.status(200).json({success: true, user: user});
+
+    } catch (error) {
+         console.log(`error in login controller: ${error.message}`);
+        res.status(500).json({error:`error in login controller: ${error.message}`})
+    }
 }
 
 export const logout = async (req, res)=>{
-    res.json("logout");
+    res.clearCookie("token");
+    res.status(200).json({success: true, message: "logout successfully"});
 }
